@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ömer Studio - Survival Pro</title>
+    <style>
+        :root {
+            --sky-day: linear-gradient(to bottom, #4facfe, #00f2fe);
+            --sky-night: linear-gradient(to bottom, #090a0f, #1b2735);
+            --grass: #27ae60;
+            --dirt: #5d4037;
+            --accent: #f1c40f;
+            --ui-bg: rgba(0, 10, 30, 0.85);
+        }
+
+        body, html { margin: 0; padding: 0; overflow: hidden; font-family: 'Segoe UI', sans-serif; background-color: #000; user-select: none; }
+
+        /* DÜNYA VE KAMERA */
+        #game-window { width: 100vw; height: 100vh; position: relative; overflow: hidden; }
+        #world { width: 4000px; height: 100%; position: absolute; top: 0; left: 0; background: var(--sky-day); transition: background 3s; }
+        
+        #ground { position: absolute; bottom: 0; width: 100%; height: 150px; background: var(--grass); border-top: 8px solid #1e8449; }
+        
+        /* KARAKTER */
+        #player { position: absolute; bottom: 150px; left: 200px; width: 40px; height: 80px; z-index: 50; transition: bottom 3s ease-in; }
+        .head { width: 26px; height: 26px; background: #ffdbac; border-radius: 50%; margin: 0 auto; }
+        .body { width: 32px; height: 36px; background: #2980b9; margin: -2px auto; border-radius: 6px; position: relative; }
+        .arm { position: absolute; width: 8px; height: 26px; background: #ffdbac; top: 2px; border-radius: 4px; }
+        .arm.left { left: -8px; }
+        .arm.right { right: -8px; }
+        .leg { position: absolute; width: 10px; height: 26px; background: #2c3e50; bottom: -24px; border-radius: 4px; }
+        .leg.left { left: 3px; }
+        .leg.right { right: 19px; }
+        
+        /* EŞYALAR */
+        #held-item { position: absolute; width: 15px; height: 30px; background: #7f8c8d; right: -15px; top: 15px; display: none; border-radius: 2px; }
+        #ground-axe { position: absolute; bottom: 155px; left: 600px; width: 25px; height: 40px; background: #7f8c8d; cursor: pointer; border: 2px solid #333; z-index: 10; }
+        
+        /* AĞAÇLAR */
+        .tree { position: absolute; bottom: 140px; width: 80px; height: 200px; cursor: pointer; z-index: 5; }
+        .trunk { width: 24px; height: 100px; background: var(--dirt); position: absolute; bottom: 0; left: 28px; border-radius: 4px; }
+        .leaves { width: 80px; height: 120px; background: #1b5e20; border-radius: 50px 50px 20px 20px; position: absolute; top: 0; left: 0; box-shadow: inset -10px -10px 20px rgba(0,0,0,0.3); }
+
+        /* HAYVANLAR & CANAVARLAR */
+        .mob { position: absolute; bottom: 150px; cursor: pointer; z-index: 10; font-weight: bold; text-align: center; }
+        .cow { width: 70px; height: 45px; background: #ecf0f1; border: 2px solid #bdc3c7; border-radius: 8px; }
+        .cow::before { content:'İnek'; position:absolute; top:-20px; left:15px; font-size:12px; color:white; text-shadow:1px 1px 2px black; opacity:0; transition:0.3s; }
+        .cow:hover::before { opacity:1; }
+
+        .chicken { width: 30px; height: 25px; background: #f1c40f; border-radius: 15px 15px 0 0; }
+        .chicken::before { content:'Tavuk'; position:absolute; top:-20px; left:-5px; font-size:12px; color:white; text-shadow:1px 1px 2px black; opacity:0; transition:0.3s; }
+        .chicken:hover::before { opacity:1; }
+
+        .monster { width: 36px; height: 70px; background: #8e44ad; border-radius: 5px; box-shadow: 0 0 15px #8e44ad; }
+
+        /* UI PANELLERİ */
+        #ui-vitals { position: absolute; top: 20px; left: 20px; background: var(--ui-bg); padding: 15px; border-radius: 10px; border: 2px solid var(--accent); color: white; z-index: 100; }
+        .bar-bg { width: 150px; height: 12px; background: #222; margin: 5px 0 10px 0; border-radius: 6px; overflow: hidden; }
+        #health-bar { width: 100%; height: 100%; background: #e74c3c; transition: 0.3s; }
+        #hunger-bar { width: 100%; height: 100%; background: #f39c12; transition: 0.3s; }
+
+        #hint-text { position: absolute; top: 80px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.8); color: var(--accent); padding: 10px 20px; border-radius: 20px; font-weight: bold; z-index: 100; opacity: 0; transition: 0.3s; pointer-events: none; }
+        
+        #mob-info { position: absolute; top: 20px; right: 20px; background: var(--ui-bg); color: white; padding: 15px; border-radius: 10px; border: 2px solid #e74c3c; display: none; z-index: 100; }
+        #item-info { position: absolute; bottom: 20px; right: 20px; background: var(--ui-bg); color: white; padding: 10px; border-radius: 5px; border-left: 4px solid var(--accent); z-index: 100; }
+
+        /* MİNİ HARİTA */
+        #minimap { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); width: 160px; height: 100px; background: rgba(0,30,0,0.8); border: 2px solid var(--accent); border-radius: 8px; z-index: 100; cursor: pointer; transition: 0.3s; overflow: hidden; }
+        #minimap.expanded { width: 400px; height: 250px; }
+        .map-dot { position: absolute; border-radius: 50%; bottom: 10%; }
+        #map-player { width: 6px; height: 6px; background: white; z-index: 5; }
+
+        /* GECE EFEKTİ & ANİMASYONLAR */
+        #night-filter { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 20, 0.6); pointer-events: none; opacity: 0; transition: opacity 3s; z-index: 60; }
+        .roll { animation: rollAnim 0.6s ease-out; }
+        @keyframes rollAnim { 100% { transform: rotate(360deg); } }
+
+        /* GİRİŞ EKRANI */
+        #intro { position: absolute; top:0; left:0; width:100%; height:100%; background:black; color:var(--accent); display:flex; flex-direction:column; justify-content:center; align-items:center; z-index: 200; font-size: 24px; text-align: center; }
+        #parachute { position: absolute; width: 100px; height: 50px; background: #e67e22; border-radius: 50px 50px 0 0; top: -60px; left: -30px; display: none; }
+    </style>
+</head>
+<body>
+
+<div id="intro">
+    <h1>Ömer Studio</h1>
+    <p>Hayatta Kalmaya Hazır Mısın?</p>
+    <p style="font-size: 16px; color: white;">Oyun yükleniyor...</p>
+</div>
+
+<div id="game-window">
+    <div id="world">
+        <div id="ground"></div>
+
+        <!-- Eşya ve Ağaçlar -->
+        <div id="ground-axe" onmouseover="showHint('Baltayı Almak İçin Tıkla')" onmouseout="hideHint()" onclick="pickupAxe()"></div>
+        <div class="tree" style="left: 800px;" onclick="chopTree(this)" onmouseover="showHint('Ağacı Kes')" onmouseout="hideHint()"><div class="leaves"></div><div class="trunk"></div></div>
+        <div class="tree" style="left: 1400px;" onclick="chopTree(this)"><div class="leaves"></div><div class="trunk"></div></div>
+        <div class="tree" style="left: 2500px;" onclick="chopTree(this)"><div class="leaves"></div><div class="trunk"></div></div>
+
+        <!-- Hayvanlar -->
+        <div id="cow1" class="mob cow" style="left: 1000px;" onclick="attackMob('cow1')"></div>
+        <div id="cow2" class="mob cow" style="left: 2000px;" onclick="attackMob('cow2')"></div>
+        <div id="chicken1" class="mob chicken" style="left: 1600px;" onclick="attackMob('chicken1')"></div>
+
+        <!-- Canavarlar (Gece Doğacak) -->
+        <div id="monsters-layer"></div>
+
+        <!-- Karakter -->
+        <div id="player" style="bottom: 1000px;">
+            <div id="parachute"></div>
+            <div class="head"></div>
+            <div class="body">
+                <div class="arm left"></div>
+                <div class="arm right"><div id="held-item"></div></div>
+                <div class="leg left"></div>
+                <div class="leg right"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- UI -->
+    <div id="night-filter"></div>
+    <div id="ui-vitals">
+        <div>CAN</div><div class="bar-bg"><div id="health-bar"></div></div>
+        <div>AÇLIK</div><div class="bar-bg"><div id="hunger-bar"></div></div>
+    </div>
+    
+    <div id="hint-text">Yardımcı Metin</div>
+    
+    <div id="mob-info">
+        <strong id="mob-name" style="color:var(--accent);">İnek</strong><br>
+        <span id="mob-health">Can: 2/2</span>
+    </div>
+
+    <div id="minimap" onclick="this.classList.toggle('expanded')">
+        <div id="map-player" class="map-dot"></div>
+        <!-- Noktalar JS ile eklenecek -->
+    </div>
+
+    <div id="item-info">Elde: Boş</div>
+</div>
+
+<script>
+    // ---- TEMEL DEĞİŞKENLER ----
+    const worldWidth = 4000;
+    const viewWidth = window.innerWidth;
+    const worldEl = document.getElementById('world');
+    const playerEl = document.getElementById('player');
+    
+    let isPlaying = false;
+    let playerX = 200;
+    let hasAxe = false;
+    let health = 100, hunger = 100;
+    
+    // Zaman Yönetimi (5 Dakika = 300 saniye)
+    const cycleDuration = 300; 
+    let gameTime = 0;
+    let isNight = false;
+
+    // Tuş Kontrolleri
+    const keys = { w:false, a:false, s:false, d:false, shift:false };
+
+    // Veritabanı
+    const mobs = {
+        cow1: { type: 'İnek', hp: 2, maxHp: 2, x: 1000, speed: 1, state: 'idle', dir: 1, el: document.getElementById('cow1') },
+        cow2: { type: 'İnek', hp: 2, maxHp: 2, x: 2000, speed: 1, state: 'idle', dir: -1, el: document.getElementById('cow2') },
+        chicken1: { type: 'Tavuk', hp: 2, maxHp: 2, x: 1600, speed: 1.5, state: 'idle', dir: 1, el: document.getElementById('chicken1') }
+    };
+    let monsters = [];
+
+    // ---- BAŞLANGIÇ SEKANS ----
+    window.onload = () => {
+        setTimeout(() => {
+            document.getElementById('intro').style.display = 'none';
+            document.getElementById('parachute').style.display = 'block';
+            
+            // Düşüş Animasyonu
+            playerEl.style.bottom = "150px"; 
+            
+            setTimeout(() => {
+                // Yere Çarpma
+                document.getElementById('parachute').style.display = 'none';
+                playerEl.classList.add('roll');
+                showHint("W,A,S,D ile hareket et. Shift ile koş.", 4000);
+                
+                setTimeout(() => {
+                    playerEl.classList.remove('roll');
+                    playerEl.style.transition = "none"; // Hareketi akıcı yapmak için CSS transition'ı kapatıyoruz
+                    isPlaying = true;
+                    gameLoop(); // Oyun döngüsünü başlat
+                    setInterval(slowUpdates, 1000); // 1 saniyelik güncellemeler (Açlık, Zaman)
+                }, 600);
+            }, 3000); // Düşüş süresi
+        }, 2000); // Intro bekleme
+    };
+
+    // ---- OYUN DÖNGÜSÜ (Akıcı Kamera ve Hareket) ----
+    function gameLoop() {
+        if(!isPlaying) return;
+
+        // 1. Oyuncu Hareketi
+        let speed = keys.shift ? 6 : 3;
+        if(keys.d && playerX < worldWidth - 50) { playerX += speed; playerEl.style.transform = "scaleX(1)"; }
+        if(keys.a && playerX > 50) { playerX -= speed; playerEl.style.transform = "scaleX(-1)"; }
+        
+        playerEl.style.left = playerX + "px";
+
+        // 2. Kamera Takibi (Karakteri ortala)
+        let cameraX = playerX - (viewWidth / 2);
+        if(cameraX < 0) cameraX = 0;
+        if(cameraX > worldWidth - viewWidth) cameraX = worldWidth - viewWidth;
+        worldEl.style.transform = `translateX(${-cameraX}px)`;
+
+        // 3. Hayvan Yapay Zekası
+        for(let id in mobs) {
+            let m = mobs[id];
+            if(m.hp <= 0) continue;
+
+            if(m.state === 'flee') {
+                m.x += (m.speed * 4) * m.dir; // Hızlı kaçış
+                m.el.style.transform = `scaleX(${m.dir})`;
+                
+                // Harita sınırlarından sekme
+                if(m.x < 50) { m.x = 50; m.dir = 1; }
+                if(m.x > worldWidth - 100) { m.x = worldWidth - 100; m.dir = -1; }
+            } else if(Math.random() < 0.01) { // Rastgele gezinme
+                m.x += m.speed * m.dir;
+                if(Math.random() < 0.05) m.dir *= -1; // Yön değiştir
+                m.el.style.transform = `scaleX(${m.dir})`;
+            }
+            m.el.style.left = m.x + "px";
+        }
+
+        // 4. Canavar Yapay Zekası
+        if(isNight) {
+            monsters.forEach(mon => {
+                if(mon.hp <= 0) return;
+                let dist = playerX - mon.x;
+                if(Math.abs(dist) < 50) {
+                    // Saldır
+                    if(Math.random() < 0.05) takeDamage(5);
+                } else {
+                    // Takip Et
+                    let dir = dist > 0 ? 1 : -1;
+                    mon.x += dir * 2;
+                    mon.el.style.left = mon.x + "px";
+                    mon.el.style.transform = `scaleX(${dir})`;
+                }
+            });
+        }
+
+        // 5. Harita Güncelleme
+        updateMiniMap();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    // ---- 1 SANİYELİK GÜNCELLEMELER (Açlık, Zaman) ----
+    function slowUpdates() {
+        if(!isPlaying) return;
+
+        // Açlık ve Can
+        if(hunger > 0) hunger -= 0.5;
+        else takeDamage(2);
+        updateUI();
+
+        // Zaman Yönetimi
+        gameTime++;
+        let cycle = gameTime % (cycleDuration * 2); // Toplam 10 dk (5 gündüz, 5 gece)
+        
+        if(cycle === cycleDuration && !isNight) {
+            // Gece Başlıyor
+            isNight = true;
+            document.getElementById('night-filter').style.opacity = '1';
+            worldEl.style.background = "var(--sky-night)";
+            showHint("Gece Çöktü... Canavarlar Geliyor!", 5000);
+            spawnMonsters();
+        } 
+        else if(cycle === 0 && isNight) {
+            // Gündüz Başlıyor
+            isNight = false;
+            document.getElementById('night-filter').style.opacity = '0';
+            worldEl.style.background = "var(--sky-day)";
+            showHint("Gündüz Oldu. Güvendesin.", 5000);
+            clearMonsters();
+        }
+    }
+
+    // ---- KONTROLLER ----
+    window.addEventListener('keydown', e => { 
+        if(keys.hasOwnProperty(e.key.toLowerCase())) keys[e.key.toLowerCase()] = true; 
+        if(e.key === 'Shift') keys.shift = true;
+    });
+    window.addEventListener('keyup', e => { 
+        if(keys.hasOwnProperty(e.key.toLowerCase())) keys[e.key.toLowerCase()] = false; 
+        if(e.key === 'Shift') keys.shift = false;
+    });
+
+    // ---- ETKİLEŞİMLER ----
+    function pickupAxe() {
+        if(!isPlaying || Math.abs(playerX - 600) > 150) { showHint("Çok uzaksın!"); return; }
+        hasAxe = true;
+        document.getElementById('ground-axe').style.display = 'none';
+        document.getElementById('held-item').style.display = 'block';
+        document.getElementById('item-info').innerText = "Elde: Taş Balta";
+        showHint("Balta Alındı!", 2000);
+    }
+
+    function chopTree(treeEl) {
+        if(!isPlaying || !hasAxe) { showHint("Baltan Yok!"); return; }
+        let treeX = parseInt(treeEl.style.left);
+        if(Math.abs(playerX - treeX) > 150) { showHint("Ağaca çok uzaksın!"); return; }
+
+        treeEl.style.transform = "rotate(10deg)";
+        setTimeout(() => {
+            treeEl.style.display = 'none';
+            document.getElementById('item-info').innerText = "Elde: Odun (+1)";
+            hunger -= 2; updateUI();
+            showHint("Ağaç Kesildi", 1500);
+        }, 500);
+    }
+
+    // ---- SAVAŞ VE YAPAY ZEKA MANTIĞI ----
+    function attackMob(id) {
+        if(!isPlaying) return;
+        let m = mobs[id];
+        if(m.hp <= 0 || Math.abs(playerX - m.x) > 150) return;
+
+        m.hp -= 1;
+        
+        // Sağ Üst Bilgi Paneli
+        const info = document.getElementById('mob-info');
+        document.getElementById('mob-name').innerText = m.type;
+        document.getElementById('mob-health').innerText = `Can: ${m.hp}/${m.maxHp}`;
+        info.style.display = 'block';
+        clearTimeout(window.infoTimer);
+        window.infoTimer = setTimeout(() => info.style.display = 'none', 3000);
+
+        // Vuruş Efekti
+        m.el.style.filter = "brightness(2) drop-shadow(0 0 5px red)";
+        setTimeout(() => m.el.style.filter = "none", 200);
+
+        if(m.hp <= 0) {
+            // Öldü
+            m.el.style.transform = "rotate(90deg) translateY(20px)";
+            m.el.style.opacity = "0.5";
+            showHint(`${m.type} Avlandı! (+Et)`, 2000);
+            hunger = Math.min(100, hunger + 25);
+            updateUI();
+            setTimeout(() => m.el.style.display = 'none', 3000);
+        } else {
+            // 1. Vuruş: Kaçmaya Başla
+            m.state = 'flee';
+            m.dir = (m.x > playerX) ? 1 : -1; // Ters yöne kaç
+            setTimeout(() => { if(m.hp > 0) m.state = 'idle'; }, 4000); // 4 sn sonra sakinleş
+        }
+    }
+
+    function attackMonster(idx) {
+        if(!isPlaying) return;
+        let mon = monsters[idx];
+        if(mon.hp <= 0 || Math.abs(playerX - mon.x) > 150) return;
+
+        mon.hp -= 1;
+        mon.el.style.filter = "brightness(2) invert(1)";
+        setTimeout(() => mon.el.style.filter = "none", 200);
+
+        if(mon.hp <= 0) {
+            mon.el.style.display = 'none';
+            showHint("Canavar Kesildi!", 2000);
+        }
+    }
+
+    function takeDamage(amount) {
+        health -= amount;
+        playerEl.style.filter = "drop-shadow(0 0 10px red)";
+        setTimeout(() => playerEl.style.filter = "none", 300);
+        updateUI();
+        if(health <= 0) {
+            isPlaying = false;
+            alert("ÖLDÜN! Ömer Studio oyununda hayatta kalamadın.");
+            location.reload();
+        }
+    }
+
+    function spawnMonsters() {
+        const layer = document.getElementById('monsters-layer');
+        for(let i=0; i<3; i++) {
+            let mx = playerX + (Math.random() < 0.5 ? 400 : -400) + (Math.random() * 200);
+            let el = document.createElement('div');
+            el.className = 'mob monster';
+            el.style.left = mx + "px";
+            el.onclick = () => attackMonster(i);
+            layer.appendChild(el);
+            monsters.push({ hp: 3, x: mx, el: el });
+        }
+    }
+
+    function clearMonsters() {
+        document.getElementById('monsters-layer').innerHTML = '';
+        monsters = [];
+    }
+
+    // ---- YARDIMCI FONKSİYONLAR ----
+    function updateUI() {
+        document.getElementById('health-bar').style.width = health + "%";
+        document.getElementById('hunger-bar').style.width = hunger + "%";
+    }
+
+    function showHint(text, duration = 2000) {
+        const h = document.getElementById('hint-text');
+        h.innerText = text; h.style.opacity = '1';
+        clearTimeout(window.htimer);
+        window.htimer = setTimeout(() => h.style.opacity = '0', duration);
+    }
+    function hideHint() { document.getElementById('hint-text').style.opacity = '0'; }
+
+    // ---- MİNİ HARİTA (Tamamen Yenilendi ve Düzeltildi) ----
+    function updateMiniMap() {
+        const map = document.getElementById('minimap');
+        const mapW = map.offsetWidth;
+        const scale = mapW / worldWidth;
+
+        // Karakteri Haritada Güncelle
+        document.getElementById('map-player').style.left = (playerX * scale) + "px";
+
+        // Eski mob noktalarını temizle
+        document.querySelectorAll('.map-dynamic').forEach(e => e.remove());
+
+        // Hayvanları Haritaya Ekle
+        for(let id in mobs) {
+            if(mobs[id].hp <= 0) continue;
+            let dot = document.createElement('div');
+            dot.className = 'map-dot map-dynamic';
+            dot.style.width = '4px'; dot.style.height = '4px';
+            dot.style.background = '#ecf0f1'; // İnek rengi (Sabit CSS rengi, hata vermez)
+            dot.style.left = (mobs[id].x * scale) + "px";
+            map.appendChild(dot);
+        }
+
+        // Ağaçlar ve Balta (İlk döngüde sabit kalacak şekilde eklenebilir ama basitlik için dinamik tutuyorum)
+        document.querySelectorAll('.tree').forEach(tree => {
+            if(tree.style.display !== 'none') {
+                let dot = document.createElement('div');
+                dot.className = 'map-dot map-dynamic';
+                dot.style.width = '6px'; dot.style.height = '6px';
+                dot.style.background = '#27ae60';
+                dot.style.left = (parseInt(tree.style.left) * scale) + "px";
+                map.appendChild(dot);
+            }
+        });
+    }
+
+</script>
+</body>
+</html>
